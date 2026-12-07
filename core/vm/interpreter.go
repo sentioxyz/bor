@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/common/math"
 	"github.com/ethereum/go-ethereum/core/tracing"
 	"github.com/ethereum/go-ethereum/metrics"
@@ -69,6 +70,11 @@ type Config struct {
 	// ResultCacheConsumer tags this EVM's executor for the per-consumer
 	// cache hit/miss metrics. Set by SharedResultCaches.ApplyTo.
 	ResultCacheConsumer CacheConsumer
+
+	CreationCodeOverrides map[common.Address]hexutil.Bytes
+	CreateAddressOverride *common.Address
+	IgnoreGas             bool
+	IgnoreCodeSizeLimit   bool
 }
 
 // ScopeContext contains the things that are per-call, such as stack and memory,
