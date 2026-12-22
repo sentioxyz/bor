@@ -182,6 +182,12 @@ type TraceConfig struct {
 	// Config specific to given tracer. Note struct logger
 	// config are historically embedded in main object.
 	TracerConfig json.RawMessage
+
+	StateOverrides        *override.StateOverride
+	IgnoreGas             *bool
+	IgnoreCodeSizeLimit   *bool
+	CreationCodeOverrides map[common.Address]hexutil.Bytes
+	CreateAddressOverride *common.Address
 }
 
 // TraceCallConfig is the config for traceCall API. It holds one more
@@ -1094,6 +1100,14 @@ func (api *API) TraceTransaction(ctx context.Context, hash common.Hash, config *
 	}
 	defer release()
 
+	if config != nil {
+		rules := api.backend.ChainConfig().Rules(in.vmctx.BlockNumber, in.vmctx.Random != nil, in.vmctx.Time)
+
+		precompiles := vm.ActivePrecompiledContracts(rules)
+		if err := config.StateOverrides.Apply(in.statedb, precompiles); err != nil {
+			return nil, err
+		}
+	}
 	res, _, err := api.traceTx(ctx, in.tx, in.msg, in.txctx, in.vmctx, in.statedb, config, nil)
 	return res, err
 }
@@ -1516,12 +1530,26 @@ func (api *API) traceTx(ctx context.Context, tx *types.Transaction, message *cor
 	}
 
 	hooks := tracer.Hooks
+	vmConfig := vm.Config{
+		Tracer:    hooks,
+		NoBaseFee: true,
+	}
+	if config != nil {
+		vmConfig.CreateAddressOverride = config.CreateAddressOverride
+		vmConfig.CreationCodeOverrides = config.CreationCodeOverrides
+		if config.IgnoreCodeSizeLimit != nil {
+			vmConfig.IgnoreCodeSizeLimit = *config.IgnoreCodeSizeLimit
+		}
+		if config.IgnoreGas != nil {
+			vmConfig.IgnoreGas = *config.IgnoreGas
+		}
+	}
 	tracingStateDB := state.NewHookedState(statedb, hooks)
 	var executionStateDB vm.StateDB = tracingStateDB
 	if config.gasBailout {
 		executionStateDB = &gasBailoutStateDB{StateDB: tracingStateDB}
 	}
-	evm := vm.NewEVM(vmctx, executionStateDB, api.backend.ChainConfig(), vm.Config{Tracer: hooks, NoBaseFee: true})
+	evm := vm.NewEVM(vmctx, executionStateDB, api.backend.ChainConfig(), vmConfig)
 	if precompiles != nil {
 		evm.SetPrecompiles(precompiles)
 	}
